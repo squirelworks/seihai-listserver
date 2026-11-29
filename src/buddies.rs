@@ -198,10 +198,7 @@ impl Buddies {
                 }
                 out.push(b'\n');
             }
-            let tmp = path.with_extension("tmp");
-            std::fs::write(&tmp, &out)
-                .and_then(|()| std::fs::rename(&tmp, path))
-                .map_err(|e| format!("{}: {e}", path.display()))?;
+            crate::file::replace(path, &out).map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Failed persistence must leave memory at the last saved state,
         // so an identical retry cannot be mistaken for a saved no-op.
@@ -314,20 +311,51 @@ mod tests {
     fn file_write_failures_preserve_memory_and_allow_retry_after_restart() {
         for remove in [false, true] {
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("buddies.tsv");
+            let live = dir.path().join("live");
+            let saved = dir.path().join("saved");
+            std::fs::create_dir(&live).unwrap();
+            let path = live.join("buddies.tsv");
             let s = Buddies::open(&path).unwrap();
             let original = s.add(b"me", &[b"alice".to_vec()]).unwrap();
-            // A directory at the temporary-file path makes the write
-            // fail without depending on platform permission semantics.
-            let blocker = path.with_extension("tmp");
-            std::fs::create_dir(&blocker).unwrap();
+            // Make the configured parent unavailable without permissions
+            // assumptions or depending on a particular scratch filename.
+            std::fs::rename(&live, &saved).unwrap();
             assert!(change_for_test(&s, remove).is_err());
             assert_eq!(s.list(b"me"), original);
+            assert_eq!(
+                Buddies::open(&saved.join("buddies.tsv"))
+                    .unwrap()
+                    .list(b"me"),
+                original
+            );
+            std::fs::rename(&saved, &live).unwrap();
             assert_eq!(Buddies::open(&path).unwrap().list(b"me"), original);
-            std::fs::remove_dir(&blocker).unwrap();
             assert_eq!(change_for_test(&s, remove).unwrap(), expected(remove));
             drop(s);
             assert_eq!(Buddies::open(&path).unwrap().list(b"me"), expected(remove));
+        }
+    }
+
+    #[test]
+    fn file_replace_failures_preserve_memory_and_allow_retry() {
+        for remove in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("buddies.tsv");
+            let saved = dir.path().join("buddies.saved");
+            let s = Buddies::open(&path).unwrap();
+            let original = s.add(b"me", &[b"alice".to_vec()]).unwrap();
+            std::fs::rename(&path, &saved).unwrap();
+            std::fs::create_dir(&path).unwrap();
+            assert!(change_for_test(&s, remove).is_err());
+            assert_eq!(s.list(b"me"), original);
+            assert_eq!(Buddies::open(&saved).unwrap().list(b"me"), original);
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::rename(&saved, &path).unwrap();
+            assert_eq!(Buddies::open(&path).unwrap().list(b"me"), original);
+            assert_eq!(change_for_test(&s, remove).unwrap(), expected(remove));
+            drop(s);
+            assert_eq!(Buddies::open(&path).unwrap().list(b"me"), expected(remove));
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
         }
     }
 

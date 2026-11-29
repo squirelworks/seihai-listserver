@@ -158,10 +158,7 @@ impl Profiles {
             }
             out.push(b'\n');
         }
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, &out)
-            .and_then(|()| std::fs::rename(&tmp, path))
-            .map_err(|e| format!("{}: {e}", path.display()))
+        crate::file::replace(path, &out).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<Vec<u8>, Profile>> {

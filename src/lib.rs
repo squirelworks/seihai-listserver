@@ -11,6 +11,7 @@ pub mod accounts;
 pub mod buddies;
 pub mod client;
 pub mod config;
+mod file;
 pub mod gserver;
 pub mod links;
 pub mod machines;
