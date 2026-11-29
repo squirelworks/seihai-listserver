@@ -1,3 +1,3 @@
 Notes for the next seihai-listserver release. One line per user-visible change, added by the PR that makes it; the release PR moves them into `vX.Y.Z.md` (VERSIONING.md).
 
-- Regression in progress: cover profile and buddy backing files whose accepted paths collide with the old temporary-file naming rule. Baseline execution pending; not ready for merge.
+- Fix: profile and buddy text saves use exclusively created sibling temporary files, preventing the old `.tmp` scratch-name collision from removing another configured backing file. Keep existing serialization, file-creation permissions and save-error behavior.

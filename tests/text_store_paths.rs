@@ -122,3 +122,31 @@ fn profile_saves_preserve_a_separately_configured_buddy_file() {
         assert_eq!(std::fs::read(&config.buddies).unwrap(), original);
     }
 }
+
+#[test]
+fn a_failed_profile_replacement_keeps_live_values_and_allows_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profiles.tsv");
+    let saved = dir.path().join("profiles.saved");
+    let profiles = Profiles::open(&path).unwrap();
+    let original = profile();
+    profiles.set(b"Alice", original.clone()).unwrap();
+    let original_bytes = std::fs::read(&path).unwrap();
+    std::fs::rename(&path, &saved).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let mut changed = original.clone();
+    changed[8] = b"updated quote".to_vec();
+    assert!(profiles.set(b"Alice", changed.clone()).is_err());
+    assert_eq!(profiles.get(b"alice"), Some(changed.clone()));
+    assert_eq!(std::fs::read(&saved).unwrap(), original_bytes);
+    assert_eq!(
+        Profiles::open(&saved).unwrap().get(b"alice"),
+        Some(original)
+    );
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&saved, &path).unwrap();
+    profiles.set(b"Alice", changed.clone()).unwrap();
+    drop(profiles);
+    assert_eq!(Profiles::open(&path).unwrap().get(b"alice"), Some(changed));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
