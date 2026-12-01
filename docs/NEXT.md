@@ -5,6 +5,10 @@ and [1.0 issue #64](https://github.com/squirelworks/seihai-listserver/issues/64)
 reconciled 2026-11-22 against `main` at `548f07b`. Tick boxes when the matching
 PR merges. One branch and pull request per change (`AGENTS.md`).
 
+The persistence section below also records #79 and #80, reconciled
+2026-12-01 against `main` at `e405e39`; the other sections retain the
+earlier snapshot.
+
 ## Where it stands
 
 - **`v0.1.0` / `v0.1.1` are released.** Login shapes from 1.41 rev 1 through
@@ -36,11 +40,23 @@ PR merges. One branch and pull request per change (`AGENTS.md`).
       exact import records across reopen, and logical version/data through
       repeated populated newer-schema refusal ([#74](https://github.com/squirelworks/seihai-listserver/pull/74)). This was tests-only.
 
-Both PRs passed Linux/Windows CI. The Store has schema version 1 and
+- [x] Profile and buddy text saves use exclusively created sibling temporary
+      files, so an old scratch-name collision cannot remove another configured
+      backing file. Real-file collision, save-error, retry and reopen controls
+      preserve the existing serialization and each adapter's error behavior
+      ([#79](https://github.com/squirelworks/seihai-listserver/pull/79)).
+- [x] SQLite one-shot import tests cover partial row insertion and import-marker
+      failures, preserving existing data and unrelated import records through
+      rollback and reopen, then succeeding on retry once
+      ([#80](https://github.com/squirelworks/seihai-listserver/pull/80)). This was
+      tests-only, with no production or schema change.
+
+These PRs passed Linux/Windows CI. The Store has schema version 1 and
 holds profiles/buddies/import records, not accounts or guilds. The
 unversioned fixture uses the current layout: no historical migration or
 byte-identical/journal-free refusal is established. Config/schema docs,
 migration policy, missing labs, stress and macOS/release gates stay open.
+The import failure tests do not establish crash durability or upgrade safety.
 
 ## Open checkboxes
 
