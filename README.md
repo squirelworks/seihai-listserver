@@ -199,6 +199,8 @@ channel chat (`irc`), player counts pushed to the other gservers, and
 buddy lists (`verifybuddies`, `addbuddy`, `deletebuddy`, `REQUESTBUDDIES`,
 saved to `buddies`). With the `data` setting, profiles and buddy lists are
 kept in one SQLite file instead, and the old text files are imported once.
+See [the storage reference](docs/STORAGE.md) for schema version 1, storage-path
+selection, import markers and runtime error boundaries.
 
 Profile and buddy text records accept LF or CRLF endings, including
 one-shot imports into SQLite. Profile-field escapes and other field bytes
