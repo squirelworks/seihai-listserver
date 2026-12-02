@@ -128,6 +128,7 @@ buddies = ""
 # buddies text file that exists is imported into it once, and is not used
 # after. A relative path is taken from this file's folder. A change takes a
 # restart.
+# Schema, import and error boundaries: docs/STORAGE.md.
 data = ""
 
 # Global guilds. A player whose nickname ends in "(guild)" keeps the tag
