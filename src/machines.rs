@@ -34,7 +34,7 @@
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -154,6 +154,8 @@ struct Table {
     sizes: HashMap<u64, usize>,
     next: u64,
     machines: usize,
+    // The accepted file may end in a row or comment without LF.
+    needs_separator: bool,
 }
 
 impl Machines {
@@ -165,7 +167,15 @@ impl Machines {
             ..Table::default()
         };
         match File::open(path) {
-            Ok(f) => {
+            Ok(mut f) => {
+                let file_error = |e: io::Error| format!("{}: {e}", path.display());
+                if f.seek(SeekFrom::End(0)).map_err(file_error)? > 0 {
+                    f.seek(SeekFrom::End(-1)).map_err(file_error)?;
+                    let mut last = [0];
+                    f.read_exact(&mut last).map_err(file_error)?;
+                    table.needs_separator = last[0] != b'\n';
+                }
+                f.rewind().map_err(file_error)?;
                 let mut ids = std::collections::HashSet::new();
                 for (n, line) in BufReader::new(f).lines().enumerate() {
                     let line = line.map_err(|e| format!("{}: {e}", path.display()))?;
@@ -266,8 +276,9 @@ impl Machines {
             for k in &new {
                 text.push_str(&format!("{id}\t{}\t{}\t{}\n", k.platform, k.slot, k.digest));
             }
-            self.append(&text)
+            self.append(&text, t.needs_separator)
                 .map_err(|e| format!("{}: {e}", self.path.display()))?;
+            t.needs_separator = false;
             for k in new {
                 t.by_key.entry(k.clone()).or_default().push(id);
                 t.links += 1;
@@ -281,7 +292,7 @@ impl Machines {
         Ok(Some(id))
     }
 
-    fn append(&self, text: &str) -> io::Result<()> {
+    fn append(&self, text: &str, needs_separator: bool) -> io::Result<()> {
         let fresh = !self.path.exists();
         let mut f = OpenOptions::new()
             .create(true)
@@ -290,6 +301,8 @@ impl Machines {
         let mut out = String::new();
         if fresh {
             out.push_str(HEADER);
+            out.push('\n');
+        } else if needs_separator {
             out.push('\n');
         }
         out.push_str(text);
@@ -593,5 +606,56 @@ mod tests {
             );
             assert_eq!(std::fs::read(&path).unwrap(), extended.as_bytes());
         }
+
+        for exists in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("empty.tsv");
+            if exists {
+                std::fs::write(&path, "").unwrap();
+            }
+            let machines = Machines::open(&path).unwrap();
+            assert_eq!(
+                machines.assign(std::slice::from_ref(&a), 1).unwrap(),
+                Some(1)
+            );
+            let prefix = if exists {
+                String::new()
+            } else {
+                format!("{HEADER}\n")
+            };
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                format!("{prefix}{row}\n").as_bytes()
+            );
+            drop(machines);
+            assert_eq!(Machines::open(&path).unwrap().counts(), (1, 1));
+        }
+
+        // A refused write must not consume the pending separator before retry.
+        let dir = tempfile::tempdir().unwrap();
+        let active = dir.path().join("active");
+        let backup = dir.path().join("saved");
+        std::fs::create_dir(&active).unwrap();
+        let path = active.join("machines.tsv");
+        std::fs::write(&path, &row).unwrap();
+        let machines = Machines::open(&path).unwrap();
+        std::fs::rename(&active, &backup).unwrap();
+        assert!(machines.assign(std::slice::from_ref(&b), 1).is_err());
+        assert_eq!(machines.counts(), (1, 1));
+        assert_eq!(
+            std::fs::read(backup.join("machines.tsv")).unwrap(),
+            row.as_bytes()
+        );
+        std::fs::rename(&backup, &active).unwrap();
+        assert_eq!(
+            machines.assign(std::slice::from_ref(&b), 1).unwrap(),
+            Some(2)
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            format!("{row}\n2\tauthored\t1\t{}\n", b.digest).as_bytes()
+        );
+        drop(machines);
+        assert_eq!(Machines::open(&path).unwrap().counts(), (2, 2));
     }
 }
