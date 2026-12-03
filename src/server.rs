@@ -604,6 +604,109 @@ mod tests {
         assert!(run.reload().is_err());
     }
 
+    #[test]
+    fn storage_paths_stay_on_reload_and_change_on_fresh_startup() {
+        for sqlite in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("list.toml");
+            std::fs::write(dir.path().join("accounts.txt"), "").unwrap();
+            let config_text = |tag: &str, limit: u32| {
+                format!(
+                "accounts = \"accounts.txt\"\nsecure_login_key = \"\"\nlog_file = \"\"\nmachines = \"\"\nprofiles = \"{tag}.profiles\"\nbuddies = \"{tag}.buddies\"\ndata = \"{}\"\nlogin_fail_limit = {limit}\n",
+                if sqlite { format!("{tag}.sqlite") } else { String::new() }
+            )
+            };
+            let profile = |tag: &str| std::array::from_fn(|i| format!("{tag}-{i}").into_bytes());
+            std::fs::write(&path, config_text("a", 3)).unwrap();
+            let a = Config::load(&path).unwrap();
+            assert_eq!(a.profiles, dir.path().join("a.profiles"));
+            assert_eq!(a.buddies, dir.path().join("a.buddies"));
+            if sqlite {
+                assert_eq!(a.data, dir.path().join("a.sqlite"));
+            }
+            let (profiles, buddies) = open_profiles_and_buddies(&a).unwrap();
+            profiles.set(b"Alice", profile("a")).unwrap();
+            buddies
+                .add(b"Alice", &[b"Bob".to_vec(), b"Carol".to_vec()])
+                .unwrap();
+            let shared = Shared {
+                settings: RwLock::new(a.clone()),
+                accounts_cell: RwLock::new(Arc::new(Accounts::new(&a.accounts).unwrap())),
+                servers: Servers::default(),
+                identity_cell: RwLock::new(None),
+                fails: FailLimit::default(),
+                machines: None,
+                links: Links::default(),
+                profiles,
+                buddies,
+                channels: Mutex::new(BTreeMap::new()),
+                open: AtomicUsize::new(0),
+                next_id: AtomicU64::new(1),
+                config_path: Mutex::new(Some(path.clone())),
+                reload_flag: Arc::new(AtomicBool::new(false)),
+            };
+            std::fs::write(&path, config_text("b", 9)).unwrap();
+            let b = Config::load(&path).unwrap();
+            assert_eq!(b.profiles, dir.path().join("b.profiles"));
+            assert_eq!(b.buddies, dir.path().join("b.buddies"));
+            if sqlite {
+                assert_eq!(b.data, dir.path().join("b.sqlite"));
+            }
+            // Authored B sources exist, but reload must neither import nor alter them.
+            {
+                let p = Profiles::open(&b.profiles).unwrap();
+                let bs = Buddies::open(&b.buddies).unwrap();
+                p.set(b"Alice", profile("b")).unwrap();
+                bs.add(b"Alice", &[b"Dora".to_vec(), b"Eve".to_vec()])
+                    .unwrap();
+            }
+            let b_profile_bytes = std::fs::read(&b.profiles).unwrap();
+            let b_buddy_bytes = std::fs::read(&b.buddies).unwrap();
+            assert!(!dir.path().join("b.sqlite").exists());
+            shared.reload_file().unwrap();
+            let active = shared.config();
+            assert_eq!(active.profiles, a.profiles);
+            assert_eq!(active.buddies, a.buddies);
+            assert_eq!(active.data, a.data);
+            assert_eq!(active.login_fail_limit, 9);
+            assert_eq!(shared.profiles.get(b"ALICE"), Some(profile("a")));
+            assert_eq!(
+                shared.buddies.list(b"alice"),
+                [b"Bob".to_vec(), b"Carol".to_vec()]
+            );
+            shared
+                .profiles
+                .set(b"Alice", profile("after reload"))
+                .unwrap();
+            shared.buddies.add(b"Alice", &[b"Later".to_vec()]).unwrap();
+            assert_eq!(std::fs::read(&b.profiles).unwrap(), b_profile_bytes);
+            assert_eq!(std::fs::read(&b.buddies).unwrap(), b_buddy_bytes);
+            assert!(!dir.path().join("b.sqlite").exists());
+            drop(shared);
+            {
+                let (p, bs) = open_profiles_and_buddies(&a).unwrap();
+                assert_eq!(p.get(b"alice"), Some(profile("after reload")));
+                assert_eq!(
+                    bs.list(b"Alice"),
+                    [b"Bob".to_vec(), b"Carol".to_vec(), b"Later".to_vec()]
+                );
+            }
+            // Fresh startup uses the edited TOML, not the retained runtime config.
+            let restarted = Config::load(&path).unwrap();
+            let (p, bs) = open_profiles_and_buddies(&restarted).unwrap();
+            assert_eq!(p.get(b"Alice"), Some(profile("b")));
+            assert_eq!(bs.list(b"alice"), [b"Dora".to_vec(), b"Eve".to_vec()]);
+            assert_eq!(dir.path().join("b.sqlite").exists(), sqlite);
+            drop((p, bs));
+            let (p, bs) = open_profiles_and_buddies(&a).unwrap();
+            assert_eq!(p.get(b"Alice"), Some(profile("after reload")));
+            assert_eq!(
+                bs.list(b"Alice"),
+                [b"Bob".to_vec(), b"Carol".to_vec(), b"Later".to_vec()]
+            );
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn sighup_sets_a_reload_flag() {
