@@ -1,5 +1,7 @@
 Notes for the next seihai-listserver release. One line per user-visible change, added by the PR that makes it; the release PR moves them into `vX.Y.Z.md` (VERSIONING.md).
 
+- Docs: align operator-facing current/latest release references with the already published v0.1.2; no package version or release criteria change.
+
 - Fix: separate appended machine-table rows from an accepted final row or comment without LF, preserving existing bytes and identifiers across reload. Matching and extension policy are unchanged.
 
 - Tests: verify all nine profile field byte limits through text/SQLite save and reopen, retaining escaped/non-UTF8 boundary bytes, shorter case-insensitive replacements and unrelated profiles.

@@ -16,7 +16,7 @@ server stack [seihai-gserver](https://github.com/squirelworks/seihai-gserver),
 ## Status
 
 The latest release is
-[v0.1.1](https://github.com/squirelworks/seihai-listserver/releases/tag/v0.1.1).
+[v0.1.2](https://github.com/squirelworks/seihai-listserver/releases/tag/v0.1.2).
 seihai-listserver began as a Rust port of the lab listserver
 (`docs/reference/listserver.py`). It is tested on loopback with shape tests and
 Seihai's own list client, and in lab runs with the GServer-v2 fork and real
