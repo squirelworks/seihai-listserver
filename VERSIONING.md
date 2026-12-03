@@ -6,7 +6,7 @@ same in every Seihai repo.
 
 ## This repo
 
-- **Current version:** 0.1.1.
+- **Current version:** 0.1.2.
 - **Where the version lives:** `version` under `[package]` in `Cargo.toml`.
 - **Public surface** (the things a version number makes promises about):
   - the server-list replies each client shape gets, and the RC list;
