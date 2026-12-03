@@ -1,5 +1,7 @@
 Notes for the next seihai-listserver release. One line per user-visible change, added by the PR that makes it; the release PR moves them into `vX.Y.Z.md` (VERSIONING.md).
 
+- Tests: reproduce machine-table append corruption after an accepted final record without LF; local baseline fails at the missing separator. Fix and validation pending.
+
 - Tests: verify all nine profile field byte limits through text/SQLite save and reopen, retaining escaped/non-UTF8 boundary bytes, shorter case-insensitive replacements and unrelated profiles.
 
 - Tests: cover runtime SQLite profile-save refusal, the documented live-new/durable-old state, identical-value retry and fresh reopen while preserving unrelated profiles and ordered buddies.

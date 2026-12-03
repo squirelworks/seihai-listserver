@@ -530,4 +530,68 @@ mod tests {
         drop(fresh);
         assert_eq!(Machines::open(&path).unwrap().counts(), (2, 3));
     }
+
+    #[test]
+    fn appending_after_an_unterminated_record_preserves_reload_and_existing_links() {
+        let a = Key {
+            platform: "authored".into(),
+            slot: 1,
+            digest: "a".repeat(32),
+        };
+        let b = Key {
+            platform: "authored".into(),
+            slot: 1,
+            digest: "b".repeat(32),
+        };
+        let extra = Key {
+            platform: "authored".into(),
+            slot: 2,
+            digest: "c".repeat(32),
+        };
+        let row = format!("1\tauthored\t1\t{}", a.digest);
+        for seed in [
+            format!("{row}\n"),
+            format!("{row}\r\n"),
+            row.clone(),
+            format!("{row}\n# authored final comment"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("machines.tsv");
+            std::fs::write(&path, seed.as_bytes()).unwrap();
+            let machines = Machines::open(&path).unwrap();
+            assert_eq!(machines.counts(), (1, 1));
+            assert_eq!(
+                machines.assign(std::slice::from_ref(&a), 1).unwrap(),
+                Some(1)
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), seed.as_bytes());
+            assert_eq!(
+                machines.assign(std::slice::from_ref(&b), 1).unwrap(),
+                Some(2)
+            );
+            let separator = if seed.ends_with('\n') { "" } else { "\n" };
+            let saved = format!("{seed}{separator}2\tauthored\t1\t{}\n", b.digest);
+            assert_eq!(std::fs::read(&path).unwrap(), saved.as_bytes());
+            assert_eq!(machines.counts(), (2, 2));
+            // Later appends must not keep adding separators after a complete row.
+            assert_eq!(
+                machines.assign(&[b.clone(), extra.clone()], 1).unwrap(),
+                Some(2)
+            );
+            let extended = format!("{saved}2\tauthored\t2\t{}\n", extra.digest);
+            assert_eq!(std::fs::read(&path).unwrap(), extended.as_bytes());
+            drop(machines);
+            let reopened = Machines::open(&path).unwrap();
+            assert_eq!(reopened.counts(), (2, 3));
+            assert_eq!(
+                reopened.assign(std::slice::from_ref(&a), 1).unwrap(),
+                Some(1)
+            );
+            assert_eq!(
+                reopened.assign(&[b.clone(), extra.clone()], 1).unwrap(),
+                Some(2)
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), extended.as_bytes());
+        }
+    }
 }
