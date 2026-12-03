@@ -1,5 +1,7 @@
 Notes for the next seihai-listserver release. One line per user-visible change, added by the PR that makes it; the release PR moves them into `vX.Y.Z.md` (VERSIONING.md).
 
+- Tests: cover runtime SQLite profile-save refusal, the documented live-new/durable-old state, identical-value retry and fresh reopen while preserving unrelated profiles and ordered buddies.
+
 - Tests: cover missing, directory-obstructed and malformed configuration reload refusal, preserving active text/SQLite stores and recovering after repair. No production reload-policy change.
 
 - Tests: cover text/SQLite storage paths retained by configuration reload, writes continuing to the active store, and edited paths selected through fresh startup helpers. No production reload-policy change.
