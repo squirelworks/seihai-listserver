@@ -663,6 +663,35 @@ mod tests {
             let b_profile_bytes = std::fs::read(&b.profiles).unwrap();
             let b_buddy_bytes = std::fs::read(&b.buddies).unwrap();
             assert!(!dir.path().join("b.sqlite").exists());
+            let edited_config = std::fs::read(&path).unwrap();
+            for failure in ["missing", "directory", "malformed"] {
+                std::fs::remove_file(&path).unwrap();
+                match failure {
+                    "missing" => {}
+                    "directory" => std::fs::create_dir(&path).unwrap(),
+                    "malformed" => std::fs::write(&path, "not valid TOML = [").unwrap(),
+                    _ => unreachable!(),
+                }
+                assert!(shared.reload_file().is_err(), "{failure}, sqlite={sqlite}");
+                let kept = shared.config();
+                assert_eq!(kept.login_fail_limit, 3, "{failure}");
+                assert_eq!(kept.profiles, a.profiles, "{failure}");
+                assert_eq!(kept.buddies, a.buddies, "{failure}");
+                assert_eq!(kept.data, a.data, "{failure}");
+                assert_eq!(shared.profiles.get(b"ALICE"), Some(profile("a")));
+                assert_eq!(
+                    shared.buddies.list(b"alice"),
+                    [b"Bob".to_vec(), b"Carol".to_vec()]
+                );
+                assert_eq!(std::fs::read(&b.profiles).unwrap(), b_profile_bytes);
+                assert_eq!(std::fs::read(&b.buddies).unwrap(), b_buddy_bytes);
+                assert!(!dir.path().join("b.sqlite").exists());
+                if failure == "directory" {
+                    std::fs::remove_dir(&path).unwrap();
+                }
+                std::fs::write(&path, &edited_config).unwrap();
+            }
+            // The same live store can reload successfully after the file is repaired.
             shared.reload_file().unwrap();
             let active = shared.config();
             assert_eq!(active.profiles, a.profiles);
